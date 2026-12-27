@@ -1,0 +1,47 @@
+name: Refresh stats snapshot
+
+# 4-hourly contributions snapshot generator. Fetches the GitHub grid + profile
+# + repos (and an optional GitLab calendar), merges them, and publishes the
+# result to the `output` branch as dist/stats.json via ghaction-github-pages
+# (keep_history defaults to false → a single force-pushed orphan commit, zero
+# history noise). Consumers fetch it at runtime from raw.githubusercontent.com;
+# data updates never touch the default branch, so they never trigger a deploy.
+# Also runnable by hand (Actions tab → Run workflow). Aborts without publishing
+# if a source is unreachable.
+
+on:
+  schedule:
+    - cron: '0 0,4,8,12,16,20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-stats
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch + merge + write dist/stats.json
+        env:
+          GITHUB_USERNAME: ${{ vars.GH_USERNAME }}
+          GITLAB_BASE_URL: ${{ vars.GITLAB_BASE_URL }}
+          GITLAB_USERNAME: ${{ vars.GITLAB_USERNAME }}
+        run: node .github/scripts/refresh-contributions.mjs
+
+      - name: Publish to output branch
+        uses: crazy-max/ghaction-github-pages@v3.1.0
+        with:
+          target_branch: output
+          build_dir: dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
